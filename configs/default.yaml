@@ -38,4 +38,36 @@ augmentation:
   # class (S, V) to target_ratio * (number of N beats in train).
   target_ratio: 0.25
 
-# Generator sections are added in later iterations.
+gan:
+  normalization: minmax      # beats scaled to [-1, 1] to match the tanh output
+  # Real beats that per-class MMD is computed against during training (for
+  # monitoring and picking the "best" checkpoint). "train": the distribution the
+  # GAN is fitted to. Validation is unsuitable: its S beats come only from
+  # records 118/207 (bundle-branch-block morphology).
+  mmd_reference: train
+  model:
+    noise_dim: 1             # paper: z in R^T, one noise value per time step
+    embed_dim: 8             # class-label embedding (conditioning, our deviation)
+    hidden: 50               # paper: 50 units per (Bi)LSTM layer
+    num_layers: 2
+    disc_layers: paper_4cnn  # paper Table 2
+    # Paper tried 0/3/5/8/10. Without it our conditional sine GAN collapsed to one
+    # wave per class (as the paper reports); 10 kernels fixed it (MMD 3.0 -> 0.06).
+    minibatch_kernels: 5
+    minibatch_kernel_dim: 3
+  train:
+    epochs: 60               # paper: 60 epochs for ECG
+    batch_size: 128          # paper: 119
+    iters_per_epoch: null    # null = len(train) // batch_size
+    lr_g: 0.0002             # paper: Adam, lr 0.0002
+    lr_d: 0.0002
+    betas: [0.5, 0.999]
+    d_steps: 2               # discriminator updates per generator update
+    loss: bce                # bce (paper) | wgan-gp (fallback)
+    gp_weight: 10.0
+    real_label: 1.0
+    balanced: true           # class-balanced batches
+    eval_every: 1
+    n_eval_per_class: 500
+
+# VAE section is added in a later iteration.

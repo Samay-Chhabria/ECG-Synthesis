@@ -107,7 +107,29 @@ First results on the unseen test patients (single seed 42; multi-seed results co
 
 S beats are almost never recognised on new patients from morphology alone. This is the gap the generative augmentation targets. V F1 varies a lot between runs (0.65–0.94), so single-seed differences between methods are not yet meaningful.
 
-No generative models have been implemented yet.
+**Iteration 4 — Conditional GAN (implemented; full ECG training pending)**
+
+- `src/models/gan.py`: generator = 2 BiLSTM layers (50 units, forward/backward summed) + per-time-step linear layer + tanh, with noise z ∈ R^T (Delaney et al. 2019); discriminator = the paper's 4CNN Conv-ReLU-MaxPool stack (Table 2) + minibatch discrimination + linear output. **Deviation:** both are class-conditional (label embedding per time step in G, one-hot label channels in D).
+- `src/training/gan.py`: non-saturating BCE loss (paper) or WGAN-GP (fallback), Adam lr 2e-4, 2 D updates per G update, class-balanced batches, per-class MMD every epoch with best/last checkpoints.
+- `src/evaluation/fidelity.py`: unbiased MMD² with multi-scale RBF kernels (paper Eq. 11).
+- `scripts/train_gan.py --data ecg|sine` trains, logs per-class MMD and saves sample figures.
+
+Conditional sine-wave sanity check (paper Section 4.2.1, 3 frequency bands as classes, 40 epochs on CPU):
+
+| Discriminator | Mean MMD² | Generated waves in their class's frequency band (per class) |
+|---|---|---|
+| 1CNN, no minibatch discrimination | ~3.0 | 0% / 0% / 100%, all samples identical (mode collapse) |
+| 1CNN + minibatch discrimination (10) | 0.06 | 99.5% / 99.8% / 99.9%, diverse amplitudes and phases |
+
+This reproduces the paper's finding that minibatch discrimination prevents mode collapse, so it is on by default (5 kernels) for ECG. Short ECG runs with both losses train without errors, but full ECG training (60 epochs) takes about 4 h on CPU and has not been run yet.
+
+**Training the GAN on Colab:** `notebooks/train_gan_colab.ipynb`
+1. Locally: `python scripts/make_bundle.py` → `ecg-synthesis.zip` (source only, ~50 KB; respects `.gitignore`).
+2. Open the notebook in Colab, set *Runtime → T4 GPU*, run all cells and upload the zip when asked.
+3. The notebook installs the missing packages, downloads and checks MIT-BIH, builds the beats, runs the tests, trains, plots the curves, and offers `gan_outputs_<tag>.zip`. With Google Drive enabled, checkpoints are written to Drive as they are saved.
+4. Unzip the results in the local project root (paths match `outputs/`).
+
+No VAE has been implemented yet.
 
 ## Warning
 

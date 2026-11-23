@@ -39,6 +39,10 @@ tmp/
 *.tmp
 logs/
 
+# Colab/Kaggle upload bundles (scripts/make_bundle.py)
+ecg-synthesis*.zip
+gan_outputs*.zip
+
 # Distribution
 dist/
 build/
