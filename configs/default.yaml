@@ -22,4 +22,20 @@ data:
   normalization: zscore      # per-beat, applied at load time (zscore | minmax | none)
   classes: [N, S, V]         # AAMI classes kept; F and Q excluded
 
-# Model / training sections are filled in by later iterations.
+classifier:
+  epochs: 15                 # fixed budget, same for every augmentation method
+  batch_size: 256
+  lr: 0.001
+  weight_decay: 0.0001
+  # "last": evaluate the final weights; validation is monitored only.
+  # (Validation patients are dominated by atypical records such as 203, so
+  #  best-validation-epoch selection was unreliable; see src/training/classifier.py.)
+  selection: last
+  patience: null
+
+augmentation:
+  # Every method (oversample, smote, and later gan/vae) raises each minority
+  # class (S, V) to target_ratio * (number of N beats in train).
+  target_ratio: 0.25
+
+# Generator sections are added in later iterations.

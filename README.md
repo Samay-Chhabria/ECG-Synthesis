@@ -90,7 +90,24 @@ Beat counts on the project split (MLII available in every used record):
 
 Notes: S beats are morphologically close to N; many S windows contain the next beat at ~380 ms because S beats occur in fast runs. RR intervals across unannotated stretches (e.g. the flutter episode in record 207) are very long and must be clipped if used as features.
 
-No models have been implemented yet.
+**Iteration 3 — Baseline classifier and non-generative augmentation (done)**
+
+- `src/models/classifier.py`: 1D-CNN (4 conv blocks, position-preserving pooled head), morphology only (no RR features), so that generated beats can be added to its training data later.
+- `src/data/augment.py`: random oversampling and SMOTE. Every augmentation method raises S and V to `target_ratio` (0.25) × N count = 9,576 beats each.
+- `src/training/classifier.py`: Adam + cross-entropy, **fixed budget of 15 epochs, final weights evaluated**. Validation is monitored only: the validation patients are dominated by atypical records (203: noisy, multiform PVCs; 118/207: S beats on bundle-branch-block morphology), and best-validation-epoch selection picked epoch 1 for every method.
+- `scripts/train_classifier.py --augment none|oversample|smote --seeds ...` saves metrics (JSON) and checkpoints.
+
+First results on the unseen test patients (single seed 42; multi-seed results come in Iteration 7):
+
+| Method | Macro-F1 | N F1 | S F1 | V F1 | S Se | V Se |
+|---|---|---|---|---|---|---|
+| Real only | 0.608 | 0.949 | 0.047 | 0.828 | 0.051 | 0.954 |
+| Random oversampling | 0.636 | 0.921 | 0.051 | 0.937 | 0.093 | 0.913 |
+| SMOTE | 0.527 | 0.895 | 0.038 | 0.648 | 0.062 | 0.960 |
+
+S beats are almost never recognised on new patients from morphology alone. This is the gap the generative augmentation targets. V F1 varies a lot between runs (0.65–0.94), so single-seed differences between methods are not yet meaningful.
+
+No generative models have been implemented yet.
 
 ## Warning
 
