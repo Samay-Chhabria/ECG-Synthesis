@@ -1,0 +1,44 @@
+# Python virtual environments
+.venv/
+venv/
+env/
+ENV/
+
+# Python cache files
+__pycache__/
+*.py[cod]
+*$py.class
+.Python
+
+# Jupyter checkpoints
+.ipynb_checkpoints/
+
+# IDE/Editor settings
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# Environment files and secrets
+.env
+*.env
+.secrets
+
+# Downloaded datasets
+data/raw/*
+
+# Model checkpoints and large generated outputs
+outputs/checkpoints/*
+outputs/figures/*
+outputs/results/*
+
+# Temporary files and logs
+tmp/
+*.tmp
+logs/
+
+# Distribution
+dist/
+build/
+*.egg-info/

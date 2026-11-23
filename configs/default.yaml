@@ -1,0 +1,24 @@
+# Central experiment configuration.
+# Paths are relative to the project root.
+
+seed: 42
+
+paths:
+  raw_data: data/raw/mitdb
+  processed_data: data/processed
+  split_file: configs/patient_split.json
+  checkpoints: outputs/checkpoints
+  figures: outputs/figures
+  results: outputs/results
+
+data:
+  database: mitdb            # PhysioNet MIT-BIH Arrhythmia Database
+  sampling_rate: 360         # Hz (native, no resampling)
+  lead: MLII
+  # Beat window around each annotated R-peak (90 + 166 = 256 samples, ~0.71 s)
+  window_before: 90
+  window_after: 166
+  normalization: zscore      # per-beat normalisation
+  classes: [N, S, V]         # AAMI classes kept; F and Q excluded
+
+# Model / training sections are filled in by later iterations.
