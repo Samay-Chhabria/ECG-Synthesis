@@ -27,6 +27,7 @@ __pycache__/
 
 # Downloaded datasets
 data/raw/*
+data/processed/*
 
 # Model checkpoints and large generated outputs
 outputs/checkpoints/*

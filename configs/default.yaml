@@ -18,7 +18,8 @@ data:
   # Beat window around each annotated R-peak (90 + 166 = 256 samples, ~0.71 s)
   window_before: 90
   window_after: 166
-  normalization: zscore      # per-beat normalisation
+  bandpass: [0.5, 40.0]      # Hz, zero-phase Butterworth; null to disable
+  normalization: zscore      # per-beat, applied at load time (zscore | minmax | none)
   classes: [N, S, V]         # AAMI classes kept; F and Q excluded
 
 # Model / training sections are filled in by later iterations.

@@ -76,6 +76,20 @@ Beat counts on the project split (MLII available in every used record):
 
 (% are of N+S+V.) On the standard DS1/DS2 grouping the counts reproduce de Chazal et al. (2004) exactly (DS1: 45,866 / 944 / 3,788; DS2: 44,259 / 1,837 / 3,221).
 
+**Iteration 2 — Beat segmentation (done)**
+
+- `src/data/preprocess.py`: zero-phase 0.5–40 Hz Butterworth band-pass on the whole MLII record; 256-sample window around every annotated N/S/V beat (R-peak at index 90); RR features (previous, next, local mean); per-beat normalisation (`zscore` or `minmax` to [-1, 1]).
+- `scripts/build_dataset.py`: writes `data/processed/beats_{train,validation,test}.npz` with the beats (in mV), labels (0=N, 1=S, 2=V), record/sample/symbol provenance and RR features. Normalisation is applied at load time (`src/data/dataset.py`), so the classifier and GAN can use different scalings.
+- `scripts/plot_beats.py`: example beats and class means → `outputs/figures/`.
+
+| Split | Beats | N | S | V | Dropped at record edges |
+|---|---|---|---|---|---|
+| train | 41,714 | 38,306 | 791 | 2,617 | 16 |
+| validation | 11,000 | 9,602 | 208 | 1,190 | 3 |
+| test | 47,163 | 42,180 | 1,782 | 3,201 | 19 |
+
+Notes: S beats are morphologically close to N; many S windows contain the next beat at ~380 ms because S beats occur in fast runs. RR intervals across unannotated stretches (e.g. the flutter episode in record 207) are very long and must be clipped if used as features.
+
 No models have been implemented yet.
 
 ## Warning
@@ -89,4 +103,5 @@ No models have been implemented yet.
 3. Install CPU PyTorch: `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`
 4. Install the remaining dependencies: `pip install -r requirements.txt`
 5. Download the data: `python scripts/download_data.py`
-6. Run the tests: `python -m pytest` (data tests are skipped until step 5 is done)
+6. Build the beat dataset: `python scripts/build_dataset.py`
+7. Run the tests: `python -m pytest` (data tests are skipped until steps 5–6 are done)
