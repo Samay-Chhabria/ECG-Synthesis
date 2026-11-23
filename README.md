@@ -59,7 +59,24 @@ ecg-synthesis/
 
 **Split note:** the split follows the de Chazal DS1/DS2 inter-patient protocol, except that record 202 is moved to train because 201 and 202 come from the same patient. Paced records 102, 104, 107 and 217 are excluded.
 
-No data has been downloaded and no models have been implemented yet.
+**Iteration 1 — Data download & AAMI class statistics (done)**
+
+- `scripts/download_data.py`: downloads all 48 MIT-BIH records (signals + `atr` annotations) into `data/raw/mitdb`, one record at a time with retries, then verifies every file against PhysioNet's SHA-256 checksums.
+- `src/data/aami.py`: maps MIT-BIH beat symbols to AAMI classes (N: N L R e j · S: A a J S · V: V E · F: F · Q: / f Q); non-beat annotations are ignored.
+- `src/data/mitbih.py`: reads annotations and signals, selecting the lead by name (record 114 has MLII on channel 1).
+- `scripts/class_stats.py`: writes per-record and per-split counts to `outputs/results/`.
+
+Beat counts on the project split (MLII available in every used record):
+
+| Split | Records | N | S | V | S % | V % |
+|---|---|---|---|---|---|---|
+| train | 18 | 38,322 | 791 | 2,617 | 1.90 | 6.27 |
+| validation | 5 | 9,605 | 208 | 1,190 | 1.89 | 10.82 |
+| test | 21 | 42,198 | 1,782 | 3,202 | 3.78 | 6.79 |
+
+(% are of N+S+V.) On the standard DS1/DS2 grouping the counts reproduce de Chazal et al. (2004) exactly (DS1: 45,866 / 944 / 3,788; DS2: 44,259 / 1,837 / 3,221).
+
+No models have been implemented yet.
 
 ## Warning
 
@@ -71,4 +88,5 @@ No data has been downloaded and no models have been implemented yet.
 2. Activate the virtual environment: `.\.venv\Scripts\Activate.ps1`
 3. Install CPU PyTorch: `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`
 4. Install the remaining dependencies: `pip install -r requirements.txt`
-5. Run the tests: `python -m pytest`
+5. Download the data: `python scripts/download_data.py`
+6. Run the tests: `python -m pytest` (data tests are skipped until step 5 is done)
