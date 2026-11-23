@@ -129,7 +129,13 @@ This reproduces the paper's finding that minibatch discrimination prevents mode 
 3. The notebook installs the missing packages, downloads and checks MIT-BIH, builds the beats, runs the tests, trains, plots the curves, and offers `gan_outputs_<tag>.zip`. With Google Drive enabled, checkpoints are written to Drive as they are saved.
 4. Unzip the results in the local project root (paths match `outputs/`).
 
-No VAE has been implemented yet.
+**Iteration 5 — Conditional VAE (done)**
+
+- `src/models/vae.py`: conditional 1D convolutional VAE (Kingma & Welling 2014; CVAE conditioning). Encoder = 4 strided Conv-BN-LeakyReLU blocks on the beat plus one-hot label channels → μ, log σ² (latent dim 16); decoder = latent + one-hot label → 4 transposed-conv blocks → tanh (256 samples). Same `generate(labels)` interface as the GAN generator.
+- `src/training/vae.py`: negative ELBO (summed squared error + β·KL, β = 1) with linear KL warm-up over 10 epochs. Same protocol as the GAN: training beats scaled to [-1, 1], class-balanced batches, per-class MMD against training beats each epoch, best/last checkpoints (best chosen only after warm-up).
+- `scripts/train_vae.py` (runs on CPU, ~15 s/epoch).
+
+Result of the 50-epoch run (CPU, 13 min): best epoch 46, mean MMD² 0.036 (N 0.039, S 0.042, V 0.028). Generated beats have the R-peak at the right position and class-typical shapes (narrow QRS for N/S, some S samples with a premature next beat, wide QRS for V) with varied baselines and amplitudes (no mode collapse). They show slight high-frequency jitter and smoother T waves than real beats. Validation −ELBO (unseen patients) stays at 13.6–15.1 while the training reconstruction error keeps falling, so later epochs fit the training patients more closely.
 
 ## Warning
 

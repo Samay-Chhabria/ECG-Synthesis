@@ -70,4 +70,20 @@ gan:
     eval_every: 1
     n_eval_per_class: 500
 
-# VAE section is added in a later iteration.
+vae:
+  # Same data scaling, balanced batches and MMD reference as the GAN, for a fair comparison.
+  normalization: minmax
+  mmd_reference: train
+  model:
+    latent_dim: 16
+    channels: [16, 32, 64, 64]   # encoder; decoder mirrors it (256 -> 16 -> 256 samples)
+  train:
+    epochs: 50
+    batch_size: 128
+    iters_per_epoch: null
+    lr: 0.001
+    beta: 1.0                    # KL weight (beta = 1: standard VAE)
+    kl_warmup_epochs: 10         # linear KL annealing to avoid posterior collapse
+    balanced: true
+    eval_every: 1
+    n_eval_per_class: 500

@@ -17,10 +17,6 @@ import sys
 from dataclasses import asdict
 from pathlib import Path
 
-import matplotlib
-
-matplotlib.use("Agg")
-import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 import torch  # noqa: E402
 
@@ -31,6 +27,7 @@ from src.data.sine import SINE_BANDS, dominant_frequency, make_sines  # noqa: E4
 from src.models.gan import build_gan  # noqa: E402
 from src.training.gan import GANConfig, GANTrainer  # noqa: E402
 from src.utils.config import ensure_dirs, get_device, load_config, set_seed  # noqa: E402
+from src.utils.plotting import sample_figure  # noqa: E402
 
 CLASS_NAMES = {"ecg": ("N", "S", "V"), "sine": tuple(f"{lo}-{hi} rad" for lo, hi in SINE_BANDS)}
 
@@ -48,24 +45,6 @@ def load_data(cfg, which: str):
         return tr["X"], tr["y"], tr["X"], tr["y"]
     ref = load_split_beats(pdir, ref_split, norm)
     return tr["X"], tr["y"], ref["X"], ref["y"]
-
-
-def sample_figure(G, X_ref, y_ref, names, path, n=6, seed=0):
-    rng = np.random.default_rng(seed)
-    fig, axes = plt.subplots(2, len(names), figsize=(4.5 * len(names), 5.5), sharey=True)
-    for c, name in enumerate(names):
-        gen = G.generate(torch.full((n,), c, dtype=torch.long)).numpy()
-        real = X_ref[y_ref == c][rng.choice((y_ref == c).sum(), n, replace=False)]
-        axes[0, c].plot(real.T, lw=0.8)
-        axes[0, c].set_title(f"real {name}")
-        axes[1, c].plot(gen.T, lw=0.8)
-        axes[1, c].set_title(f"generated {name}")
-        for a in axes[:, c]:
-            a.grid(alpha=0.3)
-    fig.tight_layout()
-    path.parent.mkdir(parents=True, exist_ok=True)
-    fig.savefig(path, dpi=90)
-    plt.close(fig)
 
 
 def main() -> None:
