@@ -1,6 +1,7 @@
 """Iteration 0: config loading, split file sanity and seeding."""
 
 import numpy as np
+import pytest
 import torch
 
 from src.utils.config import PROJECT_ROOT, load_config, load_split, set_seed
@@ -21,6 +22,28 @@ def test_config_loads_and_paths_absolute():
         assert str(p).startswith(str(PROJECT_ROOT))
     assert cfg["data"]["beat_length"] == 256
     assert cfg["data"]["classes"] == ["N", "S", "V"]
+
+
+def test_paths_not_resolved_through_symlinks(tmp_path, monkeypatch):
+    """On Colab ``outputs`` is a symlink to Google Drive; config paths must stay in the project."""
+    import src.utils.config as config_mod
+
+    project = tmp_path / "project"
+    (project / "configs").mkdir(parents=True)
+    target = tmp_path / "drive_outputs"
+    target.mkdir()
+    try:
+        (project / "outputs").symlink_to(target, target_is_directory=True)
+    except (OSError, NotImplementedError):
+        pytest.skip("creating symlinks is not permitted on this machine")
+    cfg_file = project / "configs" / "c.yaml"
+    cfg_file.write_text("seed: 1\npaths:\n  results: outputs/results\n", encoding="utf-8")
+    monkeypatch.setattr(config_mod, "PROJECT_ROOT", project)
+
+    p = config_mod.load_config(cfg_file)["paths"]["results"]
+    assert p.is_absolute() and p == project / "outputs" / "results"
+    p.mkdir(parents=True)
+    assert (target / "results").is_dir()  # writes still reach the link target
 
 
 def test_split_has_no_overlap():

@@ -16,12 +16,17 @@ DEFAULT_CONFIG = PROJECT_ROOT / "configs" / "default.yaml"
 
 
 def load_config(path: str | os.PathLike | None = None) -> dict[str, Any]:
-    """Load a YAML config and resolve every entry under ``paths`` to an absolute Path."""
+    """Load a YAML config and make every entry under ``paths`` an absolute Path.
+
+    Paths are normalised without following symlinks, so a linked folder (e.g.
+    ``outputs`` -> Google Drive on Colab) keeps its in-project path; files
+    written there still land in the link target.
+    """
     cfg_path = Path(path) if path is not None else DEFAULT_CONFIG
     with open(cfg_path, "r", encoding="utf-8") as f:
         cfg = yaml.safe_load(f)
 
-    cfg["paths"] = {k: (PROJECT_ROOT / v).resolve() for k, v in cfg.get("paths", {}).items()}
+    cfg["paths"] = {k: Path(os.path.abspath(PROJECT_ROOT / v)) for k, v in cfg.get("paths", {}).items()}
     data = cfg.get("data", {})
     if "window_before" in data and "window_after" in data:
         data["beat_length"] = data["window_before"] + data["window_after"]
