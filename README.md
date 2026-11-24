@@ -154,6 +154,9 @@ Results vs training beats (N: 1,000, S: 395, V: 1,000 per source; MMD² ↓, pre
 | V | real (floor) | −0.001 | 55.4 | 0.005 | 0.99 | 0.92 | 0.96 |
 | V | VAE | 0.043 | 59.3 | 0.130 | 0.81 | 0.78 | 0.41 |
 | V | SMOTE | 0.001 | 58.2 | 0.028 | 0.98 | 0.98 | 0.92 |
+| N | GAN (WGAN-GP) | 0.768 | 59.6 | 0.500 | 1.40 | 0.01 | 0.10 |
+| S | GAN (WGAN-GP) | 0.575 | 46.1 | 0.094 | 0.92 | 0.30 | 0.01 |
+| V | GAN (WGAN-GP) | 0.514 | 54.9 | 0.294 | 0.96 | 0.04 | 0.00 |
 
 Findings:
 - The VAE produces realistic beats (high precision) but covers only part of the real variety (recall 0.21–0.51, diversity 0.79–0.88).
@@ -162,6 +165,13 @@ Findings:
 - DTW rewards smooth, average beats (VAE S DTW below the real floor), consistent with the paper's remark that DTW favours mode-collapsed output; MMD and precision/recall are more informative.
 
 **GAN status:** the first Colab run (BCE loss, paper settings, 60 epochs, 10 min on a T4) failed: the discriminator loss reached ~0 by epoch 5, the generator loss climbed to ~16, and the generator saturated its tanh (noise for N, flat lines for S/V). The best checkpoint is epoch 1, so the GAN rows in `fidelity.csv` describe that failed run, not the method. This matches the paper's report that its ECG GANs were highly unstable. Next step: WGAN-GP (the planned fallback). A short local check (4 epochs × 60 iterations, 5 critic steps) stayed balanced (critic loss 0.1–0.5 instead of 0) and S/V MMD² fell from ~3–4 to ~0.7 within 240 generator updates, while N was still flat. That is promising but not yet usable, so the full WGAN-GP run is next; the Colab notebook now runs it by default (`TAG = "ecg_wgangp"`, `--loss wgan-gp --d-steps 5`).
+
+**WGAN-GP run (Colab T4, 60 epochs, 29 min):** stable throughout (critic loss −1.3 to −3.7, no divergence). Mean MMD² fell from 3.9 to 0.5–1.0 within 5 epochs, then fluctuated; the best checkpoint is the final epoch (0.63), so it was still improving.
+- **S and V** look ECG-like: QRS at the R-peak position, a premature next beat at ~235 samples for S, a wide QRS with two T-wave patterns for V. S samples are very similar to each other.
+- **N fails**: no R-peak, wandering shapes, even though N has the most training data.
+- **Metrics** (table above): MMD² 0.51–0.77, about 10× the VAE's. Precision is low (S 0.30, V 0.04, N 0.01) and recall is ~0: in raw-signal space most GAN beats fall outside the real-data neighbourhoods (jitter, baseline offsets) and cover very little of the real variety.
+- The class-mean plot shows GAN artefacts at both window edges (jumps at −250 ms and +450 ms), a BiLSTM boundary effect; the VAE mean lies almost on the real mean.
+- Compared with the BCE run (discriminator won, generator saturated), WGAN-GP fixes the stability problem, but at 60 epochs its beats are clearly less faithful than the VAE's.
 
 ## Warning
 
