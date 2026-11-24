@@ -37,6 +37,13 @@ augmentation:
   # Every method (oversample, smote, and later gan/vae) raises each minority
   # class (S, V) to target_ratio * (number of N beats in train).
   target_ratio: 0.25
+  # Generator checkpoints used for gan / vae augmentation (relative to project root).
+  gan_checkpoint: outputs/checkpoints/gan/ecg_wgangp/best.pt
+  vae_checkpoint: outputs/checkpoints/vae/vae/best.pt
+
+experiments:
+  methods: [none, oversample, smote, vae, gan]
+  seeds: [0, 1, 2, 3, 4]
 
 gan:
   normalization: minmax      # beats scaled to [-1, 1] to match the tanh output

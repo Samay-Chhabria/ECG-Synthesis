@@ -173,6 +173,27 @@ Findings:
 - The class-mean plot shows GAN artefacts at both window edges (jumps at −250 ms and +450 ms), a BiLSTM boundary effect; the VAE mean lies almost on the real mean.
 - Compared with the BCE run (discriminator won, generator saturated), WGAN-GP fixes the stability problem, but at 60 epochs its beats are clearly less faithful than the VAE's.
 
+**Iteration 7 — Augmentation comparison over 5 seeds (done; GAN = 60-epoch WGAN-GP)**
+
+- `src/data/augment.py`: `generative_oversample` samples only the missing S/V beats from a trained GAN/VAE and z-scores them like the real beats (z-score of a min-max beat equals the z-score of the original). Every method fills S and V to 0.25 × N = 9,576 beats each.
+- `src/training/experiments.py` + `scripts/run_experiments.py`: one classifier per (method, seed), seeds 0–4, the same 15-epoch budget and initialisation per seed. Results are labelled by generator run (`gan-ecg_wgangp`), so a better GAN checkpoint can be added without overwriting. Outputs `outputs/results/experiments/{runs,summary}.csv` and `outputs/figures/experiments/augmentation_comparison.png`.
+
+Test set (22 unseen patients), mean ± std over 5 seeds; Δ is the mean paired difference to no augmentation (same seed):
+
+| Method | Macro-F1 | S F1 | V F1 | S Se | S PPV | V Se | V PPV | Δ macro-F1 |
+|---|---|---|---|---|---|---|---|---|
+| none | 0.601 ± 0.056 | 0.041 ± 0.015 | 0.829 ± 0.135 | 0.050 | 0.036 | 0.937 | 0.766 | — |
+| oversample | 0.594 ± 0.045 | 0.049 ± 0.011 | 0.823 ± 0.116 | 0.087 | 0.035 | 0.936 | 0.754 | −0.007 |
+| SMOTE | 0.575 ± 0.053 | 0.041 ± 0.017 | 0.776 ± 0.146 | 0.073 | 0.030 | 0.944 | 0.687 | −0.026 |
+| VAE | **0.613 ± 0.024** | 0.046 ± 0.011 | **0.858 ± 0.057** | 0.059 | 0.046 | 0.936 | 0.797 | +0.012 |
+| GAN (WGAN-GP, 60 ep.) | 0.610 ± 0.037 | 0.049 ± 0.023 | 0.828 ± 0.092 | 0.044 | 0.064 | 0.909 | 0.779 | +0.008 |
+
+Findings:
+- No method clearly beats training on real beats only: every Δ is smaller than the seed-to-seed spread (std 0.02–0.06), and each method beats the baseline on 3 of 5 seeds.
+- The generative methods have the best mean macro-F1 and markedly **lower variance** (VAE std 0.024 vs 0.056), mainly through more stable V F1 and V precision. SMOTE is the worst on average.
+- S stays essentially undetected (F1 ≈ 0.05) whichever method is used. The morphology-only classifier cannot separate S from N across patients (S beats differ from N mainly in timing, which a 256-sample window centred on one beat barely captures), and none of the methods add that information.
+- The single-seed (42) baseline numbers from Iteration 3 (oversample 0.636 vs none 0.608) were within this seed noise; the multi-seed result is the one to report.
+
 ## Warning
 
 **Generated ECG signals are experimental and not suitable for medical diagnosis.** These outputs are intended for research and educational purposes only. Do not use for clinical decision-making or patient care.
