@@ -137,6 +137,32 @@ This reproduces the paper's finding that minibatch discrimination prevents mode 
 
 Result of the 50-epoch run (CPU, 13 min): best epoch 46, mean MMD² 0.036 (N 0.039, S 0.042, V 0.028). Generated beats have the R-peak at the right position and class-typical shapes (narrow QRS for N/S, some S samples with a premature next beat, wide QRS for V) with varied baselines and amplitudes (no mode collapse). They show slight high-frequency jitter and smoother T waves than real beats. Validation −ELBO (unseen patients) stays at 13.6–15.1 while the training reconstruction error keeps falling, so later epochs fit the training patients more closely.
 
+**Iteration 6 — Fidelity and diversity evaluation (done for VAE/SMOTE; GAN pending a successful run)**
+
+- `src/evaluation/fidelity.py`: MMD² (paper Eq. 11); exact DTW (paper Section 3.7; vectorised, checked against `fastdtw` and a naive implementation); mean log Welch PSD distance; diversity ratio (mean pairwise distance generated / real); k-NN precision (realism) and recall (coverage) from Kynkäänniemi et al. (2019).
+- `scripts/evaluate_fidelity.py`: per class, each source vs real **training** beats and vs real **test-patient** beats, with a real-vs-real floor. Outputs `outputs/results/fidelity/fidelity.csv` and figures (`class_means.png`, `power_spectra.png`, `examples.png`).
+
+Results vs training beats (N: 1,000, S: 395, V: 1,000 per source; MMD² ↓, precision/recall ↑, diversity ≈ 1):
+
+| Class | Source | MMD² | DTW | PSD L1 | Diversity | Precision | Recall |
+|---|---|---|---|---|---|---|---|
+| N | real (floor) | 0.000 | 54.5 | 0.011 | 1.03 | 0.95 | 0.92 |
+| N | VAE | 0.039 | 56.8 | 0.073 | 0.88 | 0.82 | 0.21 |
+| S | real (floor) | −0.002 | 46.2 | 0.027 | 0.96 | 0.96 | 0.95 |
+| S | VAE | 0.051 | 44.1 | 0.048 | 0.79 | 0.95 | 0.51 |
+| S | SMOTE | −0.002 | 49.6 | 0.033 | 0.92 | 0.99 | 0.91 |
+| V | real (floor) | −0.001 | 55.4 | 0.005 | 0.99 | 0.92 | 0.96 |
+| V | VAE | 0.043 | 59.3 | 0.130 | 0.81 | 0.78 | 0.41 |
+| V | SMOTE | 0.001 | 58.2 | 0.028 | 0.98 | 0.98 | 0.92 |
+
+Findings:
+- The VAE produces realistic beats (high precision) but covers only part of the real variety (recall 0.21–0.51, diversity 0.79–0.88).
+- SMOTE scores like real data because it interpolates between neighbouring training beats; that is closeness to the training set, which the privacy checks (Iteration 8) should reflect.
+- Against unseen test patients even real training beats are far away (S: MMD² 0.88, precision 0.43), so the inter-patient gap is large; the VAE (S MMD² 0.96) is close to that floor.
+- DTW rewards smooth, average beats (VAE S DTW below the real floor), consistent with the paper's remark that DTW favours mode-collapsed output; MMD and precision/recall are more informative.
+
+**GAN status:** the first Colab run (BCE loss, paper settings, 60 epochs, 10 min on a T4) failed: the discriminator loss reached ~0 by epoch 5, the generator loss climbed to ~16, and the generator saturated its tanh (noise for N, flat lines for S/V). The best checkpoint is epoch 1, so the GAN rows in `fidelity.csv` describe that failed run, not the method. This matches the paper's report that its ECG GANs were highly unstable. Next step: WGAN-GP (the planned fallback). A short local check (4 epochs × 60 iterations, 5 critic steps) stayed balanced (critic loss 0.1–0.5 instead of 0) and S/V MMD² fell from ~3–4 to ~0.7 within 240 generator updates, while N was still flat. That is promising but not yet usable, so the full WGAN-GP run is next; the Colab notebook now runs it by default (`TAG = "ecg_wgangp"`, `--loss wgan-gp --d-steps 5`).
+
 ## Warning
 
 **Generated ECG signals are experimental and not suitable for medical diagnosis.** These outputs are intended for research and educational purposes only. Do not use for clinical decision-making or patient care.
