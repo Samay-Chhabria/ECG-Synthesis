@@ -222,6 +222,15 @@ Findings:
 - The real-other reference gives AUC < 0.5 for S and V: validation-patient beats happen to resemble the test patients more than the training patients, so the patient shift itself moves the baseline away from 0.5.
 - Limitation (as in the paper): Euclidean distance only; DTW-based matching, which would catch shifted or stretched copies, is left out.
 
+**Iteration 9 — Gradio demo (done)**
+
+- `app.py` (Gradio 6.32): pick a generator (GAN or VAE, whichever checkpoints exist), a class (N/S/V), a number of beats and a seed, then generate. The page shows the generated beats, their class mean ± std against real training beats, and two automatic checks for each batch:
+  - the class a classifier trained on real beats only assigns to each beat (the share recognised as the requested class);
+  - the distance from each beat to its closest real training beat, compared with how close real beats of that class are to each other (a quick memorisation check, as in Iteration 8).
+- Beats download as a CSV whose header marks them as synthetic and not for diagnosis; the warning is also shown on the page and in every figure title. A second tab shows the saved result figures (augmentation comparison, fidelity, privacy).
+- `src/demo/core.py` holds the logic without Gradio so it is unit-tested (`tests/test_demo.py`). Example outputs (seed 0, 16 beats): GAN V beats are 44% recognised as V; VAE S beats are 81% recognised as S; neither shows near-copies of training beats.
+- Environment note: Windows Smart App Control began blocking the pandas 3.1.1 binary (`pandas/_libs/lib`) even after a reinstall, while 3.1.0 loads, so `requirements.txt` now pins `pandas==3.1.0`. On first load after an install, Smart App Control can block a newly installed extension once; re-running fixes that.
+
 ## Warning
 
 **Generated ECG signals are experimental and not suitable for medical diagnosis.** These outputs are intended for research and educational purposes only. Do not use for clinical decision-making or patient care.
@@ -235,3 +244,4 @@ Findings:
 5. Download the data: `python scripts/download_data.py`
 6. Build the beat dataset: `python scripts/build_dataset.py`
 7. Run the tests: `python -m pytest` (data tests are skipped until steps 5–6 are done)
+8. Run the demo: `python app.py` and open the printed URL (http://127.0.0.1:7860, or the next free port; `--port` to choose one, `--share` for a public link, e.g. on Colab). It needs the processed dataset and at least one generator checkpoint.

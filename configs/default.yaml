@@ -41,6 +41,12 @@ augmentation:
   gan_checkpoint: outputs/checkpoints/gan/ecg_wgangp/best.pt
   vae_checkpoint: outputs/checkpoints/vae/vae/best.pt
 
+demo:
+  # Classifier trained on real beats only, used to check which class a generated beat looks like.
+  classifier_checkpoint: outputs/checkpoints/classifier/none_seed0.pt
+  real_beats_per_class: 2000   # real training beats kept for comparison / nearest-neighbour search
+  max_beats: 64
+
 experiments:
   methods: [none, oversample, smote, vae, gan]
   seeds: [0, 1, 2, 3, 4]
