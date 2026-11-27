@@ -194,6 +194,34 @@ Findings:
 - S stays essentially undetected (F1 ≈ 0.05) whichever method is used. The morphology-only classifier cannot separate S from N across patients (S beats differ from N mainly in timing, which a 256-sample window centred on one beat barely captures), and none of the methods add that information.
 - The single-seed (42) baseline numbers from Iteration 3 (oversample 0.636 vs none 0.608) were within this seed noise; the multi-seed result is the one to report.
 
+**Iteration 8 — Privacy: memorisation and presence disclosure (done; GAN = 60-epoch WGAN-GP)**
+
+- `src/evaluation/privacy.py`: nearest-neighbour distances (distance to closest record, DCR), a memorisation report, the paper's presence-disclosure test (Sec. 3.8: sample r records from the training set and r from unseen patients, claim "member" if a synthetic beat lies within ε × mean pairwise distance, sweep r and ε) and a threshold-free membership AUC.
+- `scripts/evaluate_privacy.py`: per class, half of the training beats are the attacked members and the memorisation reference; non-members are test-patient beats. Released sets: VAE, GAN (size = class training count, N capped at 10,000), SMOTE (S/V), plus two references: **real-same** (the other half of the training beats, i.e. publishing real data of the same patients) and **real-other** (validation-patient beats, which never saw the members). Euclidean distance on [−1, 1] beats, as in the paper. Outputs `outputs/results/privacy/{summary,presence_disclosure}.csv`, `presence_disclosure.png`, `dcr_histograms.png`.
+
+| Class | Released | Membership AUC | Median DCR | Copy rate |
+|---|---|---|---|---|
+| N | VAE | 0.905 | 0.84 | 0.000 |
+| N | GAN | 0.464 | 5.23 | 0.000 |
+| N | real-same / real-other | 0.971 / 0.499 | 0.49 / 2.59 | 0.054 / 0.000 |
+| S | VAE | 0.869 | 1.24 | 0.004 |
+| S | GAN | 0.733 | 3.85 | 0.000 |
+| S | SMOTE | 0.958 | 0.57 | **0.506** |
+| S | real-same / real-other | 0.868 / 0.228 | 1.10 / 7.50 | 0.086 / 0.000 |
+| V | VAE | 0.913 | 1.02 | 0.003 |
+| V | GAN | 0.799 | 3.58 | 0.000 |
+| V | SMOTE | 0.977 | 0.35 | **0.502** |
+| V | real-same / real-other | 0.945 / 0.339 | 0.65 / 3.04 | 0.063 / 0.000 |
+
+Median distance between a training beat and its nearest *other* training beat (same-recording near-duplicates): N 0.48, S 1.19, V 0.66; unseen-patient beat to nearest training beat: N 1.96, S 2.44, V 2.05. Copy rate = share of released beats closer to a training beat than the 5th percentile of those within-training distances. AUC 0.5 = the attacker learns nothing.
+
+Findings:
+- **No record-level memorisation by the generators.** VAE and GAN copy rates are ≈ 0; the VAE's median DCR is at or above the within-training distance (N 0.84 vs 0.48, S 1.24 vs 1.19, V 1.02 vs 0.66) and the GAN's is far above it. **SMOTE does memorise**: half of its beats are as close to a training beat as a same-recording near-duplicate, as expected from interpolating between neighbours.
+- **The VAE still discloses which patients were in the training set.** Its membership AUC (0.87–0.91) is almost as high as publishing other real beats of the same patients (0.87–0.97). Because the members and non-members are different *patients* (the inter-patient split), the attack detects patient-level presence: the VAE reproduces each training patient's typical morphology without copying individual beats.
+- **The GAN leaks least** (AUC 0.46–0.80; at the paper's thresholds ε ≤ 0.3 it makes almost no claims for N and S) but it is also the least faithful generator (Iteration 6). This is the fidelity–privacy trade-off described by Hayes et al. (2018). As in the paper, precision approaches 0.5 once ε is large enough to claim most records.
+- The real-other reference gives AUC < 0.5 for S and V: validation-patient beats happen to resemble the test patients more than the training patients, so the patient shift itself moves the baseline away from 0.5.
+- Limitation (as in the paper): Euclidean distance only; DTW-based matching, which would catch shifted or stretched copies, is left out.
+
 ## Warning
 
 **Generated ECG signals are experimental and not suitable for medical diagnosis.** These outputs are intended for research and educational purposes only. Do not use for clinical decision-making or patient care.
