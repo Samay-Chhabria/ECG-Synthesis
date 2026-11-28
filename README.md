@@ -210,8 +210,6 @@ ecg-synthesis/
 │   ├── default.yaml               all settings: beat window, models, training, checkpoints used
 │   └── patient_split.json         train / validation / test records
 ├── docs/
-│   ├── report.docx                final report
-│   ├── slides.pptx                presentation
 │   └── run_guide.pdf              step-by-step run guide
 ├── notebooks/
 │   ├── results_walkthrough.ipynb  all results in one place, with live generated beats

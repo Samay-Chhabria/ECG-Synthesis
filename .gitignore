@@ -47,3 +47,6 @@ gan_outputs*.zip
 dist/
 build/
 *.egg-info/
+# Final report and slides (kept outside the repository)
+docs/report.docx
+docs/slides.pptx
