@@ -1,7 +1,8 @@
 """Zip the project source (no data, outputs or virtualenv) for upload to Colab/Kaggle.
 
 Includes every file git tracks or would track (respects .gitignore), so
-uncommitted work is included too.
+uncommitted work is included too. The report and slides (docs/) and the
+results walkthrough notebook are left out: training does not need them.
 
     python scripts/make_bundle.py            # -> ecg-synthesis.zip in the project root
 """
@@ -19,7 +20,9 @@ def project_files() -> list[str]:
         ["git", "ls-files", "--cached", "--others", "--exclude-standard"],
         cwd=ROOT, capture_output=True, text=True, check=True,
     ).stdout
-    return sorted(f for f in out.splitlines() if f and (ROOT / f).is_file() and not f.endswith(".zip"))
+    skip = ("docs/", "notebooks/results_walkthrough.ipynb")
+    return sorted(f for f in out.splitlines()
+                  if f and (ROOT / f).is_file() and not f.endswith(".zip") and not f.startswith(skip))
 
 
 def main() -> None:

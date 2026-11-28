@@ -1,54 +1,83 @@
 # Conditional Generative Models for Synthetic ECG Heartbeats and Minority-Class Augmentation
 
-## Short Description
+AI4009 Generative AI (Fall 2026), FAST-NUCES Karachi — Vishal Kothari (23K-0040), Samay Kumar (23K-0620).
 
-This project implements conditional generative models (GAN and VAE) for synthesizing ECG heartbeats from the MIT-BIH Arrhythmia Database, with applications to minority-class augmentation for imbalanced classification tasks.
+Class-conditional generators for single ECG heartbeats (AAMI classes N, S, V) trained on the MIT-BIH Arrhythmia Database with an inter-patient split. The main model follows Delaney et al. (2019), *Synthesis of Realistic ECG using Generative Adversarial Networks* (BiLSTM generator, CNN discriminator, MMD/DTW evaluation, presence-disclosure privacy test), made class-conditional; a conditional VAE is the comparison model. Synthetic S and V beats are used to augment a beat classifier, which is tested on patients never seen in training, and the generators are checked for memorisation and membership leakage. A Gradio demo generates labelled synthetic beats.
 
-## Main Objectives
+> **Synthetic ECG from this project is for research and teaching only and is not suitable for medical diagnosis.**
 
-- Segment annotated ECG recordings into approximately 250-sample heartbeat windows.
-- Implement a conditional 1D GAN as the primary generator.
-- Implement a conditional VAE for comparison.
-- Evaluate synthetic signal fidelity, diversity, downstream classification utility, and privacy risk.
-- Provide a Gradio demonstration for interactive exploration.
+## Results at a glance
+
+| Question | Answer |
+|---|---|
+| Can the paper's GAN generate realistic N/S/V beats? | Not as published: with BCE (paper loss) the discriminator won within 5 epochs; WGAN-GP was stable but placed R-peaks at random (the BiLSTM generator has no notion of position). With time-position inputs, a per-beat latent, a wider critic without minibatch discrimination and a weight EMA (**GAN v2**), it does: MMD² 0.016–0.023 vs real training beats (old GAN 0.51–0.77). |
+| GAN or VAE? | GAN v2 matches the real data better (MMD² a third to two thirds of the VAE's, recall 0.46–0.75 vs 0.21–0.51, real-like diversity); the VAE is more precise for N and is cheaper and stable to train. |
+| Does augmentation help the classifier on unseen patients? | No significant gain. Macro-F1 over 5 seeds: none 0.601 ± 0.056, oversampling 0.594, SMOTE 0.575, VAE 0.613 ± 0.024, GAN v2 0.607 ± 0.015. Generated beats mainly make training **more stable across seeds**; S beats stay almost undetected (F1 ≈ 0.05) because a single-beat morphology window carries little of what distinguishes S from N across patients. |
+| Do the generators memorise training beats? | No beat-level copies (copy rate ≈ 0; SMOTE: 50%). But both reveal which *patients* were in the training set (membership AUC 0.85–0.91, close to releasing real beats of those patients, 0.87–0.97). The better the GAN got, the more it leaked (60-epoch GAN 0.46–0.80): the fidelity–privacy trade-off. |
+
+Details, tables and figures for each step are in the [development log](#development-log) below; result files are written to `outputs/results/` and figures to `outputs/figures/`.
 
 ## Technology Stack
 
-- **Python**: 3.11+
-- **Deep Learning**: PyTorch
-- **ECG I/O & Annotation**: WFDB
-- **Numerical Computing**: NumPy, SciPy
-- **Machine Learning**: scikit-learn
-- **Imbalance Learning**: imbalanced-learn
-- **Plotting**: Matplotlib
-- **Web Interface**: Gradio
+- **Python** 3.11+, **PyTorch** 2.15 (CPU locally; CUDA on Colab for GAN training)
+- **WFDB** (MIT-BIH I/O), **SciPy** (filtering, Welch PSD), **NumPy**, **pandas**
+- **scikit-learn**, **imbalanced-learn** (SMOTE), **fastdtw** (DTW cross-check in tests)
+- **Matplotlib** (figures), **Gradio** (demo), **pytest** (tests)
 
 ## Repository Structure
 
 ```
 ecg-synthesis/
-├── data/           # Raw and processed data directories
-├── notebooks/      # Jupyter notebooks for exploration
-├── src/            # Python source packages
-│   ├── data/       # Data loading and preprocessing
-│   ├── models/     # Generator and discriminator models
-│   ├── training/   # Training loops and utilities
-│   ├── evaluation/ # Evaluation metrics and analysis
-│   └── utils/      # Helper functions
-├── scripts/        # Utility scripts
-├── configs/        # Configuration files
-├── app/            # Gradio demonstration
-├── tests/          # Unit and integration tests
-├── outputs/        # Generated outputs
-│   ├── checkpoints/ # Model checkpoints
-│   ├── figures/    # Generated figures/plots
-│   └── results/    # Evaluation results
-├── .gitignore      # Git exclusions
-├── README.md       # This file
-└── requirements.txt # Dependencies (created later)
+├── app.py                    # Gradio demo
+├── configs/
+│   ├── default.yaml          # all settings: data window, models, training, checkpoints used
+│   └── patient_split.json    # inter-patient train / validation / test records
+├── notebooks/
+│   └── train_gan_colab.ipynb # GAN training on a Colab GPU
+├── scripts/                  # command-line entry points (see "Reproducing the results")
+├── src/
+│   ├── data/                 # MIT-BIH reading, AAMI mapping, segmentation, datasets, augmentation, sine data
+│   ├── models/               # conditional GAN (BiLSTM G, CNN D), conditional VAE, 1D-CNN classifier
+│   ├── training/             # GAN / VAE / classifier training loops, multi-seed experiments
+│   ├── evaluation/           # fidelity (MMD, DTW, PSD, precision/recall), classification metrics, privacy
+│   ├── demo/                 # demo logic without Gradio (unit-tested)
+│   └── utils/                # config, seeding, plotting
+├── tests/                    # pytest suite (data tests skip until the dataset is built)
+├── data/                     # raw/ and processed/ (not in git)
+├── outputs/                  # checkpoints/, results/, figures/ (not in git)
+└── requirements.txt
 ```
 
-## Current Development Status
+## Getting Started
+
+1. Ensure Python 3.11+ is installed.
+2. Activate the virtual environment: `.\.venv\Scripts\Activate.ps1`
+3. Install CPU PyTorch: `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`
+4. Install the remaining dependencies: `pip install -r requirements.txt`
+5. Download the data: `python scripts/download_data.py`
+6. Build the beat dataset: `python scripts/build_dataset.py`
+7. Run the tests: `python -m pytest` (data tests are skipped until steps 5–6 are done)
+8. Run the demo: `python app.py` and open the printed URL (http://127.0.0.1:7860, or the next free port; `--port` to choose one, `--share` for a public link, e.g. on Colab). It needs the processed dataset and at least one generator checkpoint.
+
+## Reproducing the results
+
+After steps 1–6 above (times: CPU laptop unless noted):
+
+| Step | Command | Output |
+|---|---|---|
+| Class statistics, example beats | `python scripts/class_stats.py`, `python scripts/plot_beats.py` | `outputs/results/class_counts_*.csv`, `outputs/figures/beats_examples_train.png` |
+| Conditional VAE (~13 min) | `python scripts/train_vae.py` | `outputs/checkpoints/vae/vae/` |
+| Conditional GAN v2 (~50 min on a T4) | `python scripts/train_gan.py --data ecg --preset v2 --epochs 100 --tag ecg_v2`, or the Colab notebook | `outputs/checkpoints/gan/ecg_v2/` |
+| Fidelity and diversity | `python scripts/evaluate_fidelity.py` | `outputs/results/fidelity/`, `outputs/figures/fidelity/` |
+| Augmentation comparison, 5 seeds (~1.5 h) | `python scripts/run_experiments.py` | `outputs/results/experiments/`, `outputs/figures/experiments/` |
+| Privacy | `python scripts/evaluate_privacy.py` | `outputs/results/privacy/`, `outputs/figures/privacy/` |
+| Demo | `python app.py` | — |
+
+The generator checkpoints used by the last three steps and the demo are set in `configs/default.yaml` (`augmentation.gan_checkpoint`, `augmentation.vae_checkpoint`); each script also accepts `--gan` / `--vae`. The paper-style GAN runs from the log are `--loss bce` (default config) and `--loss wgan-gp --d-steps 5`.
+
+## Development log
+
+The project was built in iterations; each entry records what was added, the results at that point and the decisions taken.
 
 **Iteration 0 — Environment & test harness (done)**
 
@@ -181,7 +210,7 @@ Findings:
 - `src/data/augment.py`: `generative_oversample` samples only the missing S/V beats from a trained GAN/VAE and z-scores them like the real beats (z-score of a min-max beat equals the z-score of the original). Every method fills S and V to 0.25 × N = 9,576 beats each.
 - `src/training/experiments.py` + `scripts/run_experiments.py`: one classifier per (method, seed), seeds 0–4, the same 15-epoch budget and initialisation per seed. Results are labelled by generator run (`gan-ecg_wgangp`), so a better GAN checkpoint can be added without overwriting. Outputs `outputs/results/experiments/{runs,summary}.csv` and `outputs/figures/experiments/augmentation_comparison.png`.
 
-Test set (22 unseen patients), mean ± std over 5 seeds; Δ is the mean paired difference to no augmentation (same seed):
+Test set (21 unseen patients), mean ± std over 5 seeds; Δ is the mean paired difference to no augmentation (same seed):
 
 | Method | Macro-F1 | S F1 | V F1 | S Se | S PPV | V Se | V PPV | Δ macro-F1 |
 |---|---|---|---|---|---|---|---|---|
@@ -222,7 +251,7 @@ Median distance between a training beat and its nearest *other* training beat (s
 Findings:
 - **No record-level memorisation by the generators.** VAE and GAN copy rates are ≈ 0; the VAE's median DCR is at or above the within-training distance (N 0.84 vs 0.48, S 1.24 vs 1.19, V 1.02 vs 0.66) and the GAN's is far above it. **SMOTE does memorise**: half of its beats are as close to a training beat as a same-recording near-duplicate, as expected from interpolating between neighbours.
 - **The VAE still discloses which patients were in the training set.** Its membership AUC (0.87–0.91) is almost as high as publishing other real beats of the same patients (0.87–0.97). Because the members and non-members are different *patients* (the inter-patient split), the attack detects patient-level presence: the VAE reproduces each training patient's typical morphology without copying individual beats.
-- **Fidelity–privacy trade-off (Hayes et al. 2018).** The 60-epoch GAN leaked least (AUC 0.46–0.80; at the paper's thresholds ε ≤ 0.3 it made almost no claims for N and S) only because it was the least faithful generator. Once the GAN was fixed (GAN v2, Iteration 10), its AUC rose to 0.85–0.89, just below the VAE's, while it still copies no beats (copy rate 0, median DCR at or above the within-training distance). As in the paper, precision approaches 0.5 once ε is large enough to claim most records.
+- **Fidelity–privacy trade-off (Hayes et al. 2019).** The 60-epoch GAN leaked least (AUC 0.46–0.80; at the paper's thresholds ε ≤ 0.3 it made almost no claims for N and S) only because it was the least faithful generator. Once the GAN was fixed (GAN v2, Iteration 10), its AUC rose to 0.85–0.89, just below the VAE's, while it still copies no beats (copy rate 0, median DCR at or above the within-training distance). As in the paper, precision approaches 0.5 once ε is large enough to claim most records.
 - The real-other reference gives AUC < 0.5 for S and V: validation-patient beats happen to resemble the test patients more than the training patients, so the patient shift itself moves the baseline away from 0.5.
 - Limitation (as in the paper): Euclidean distance only; DTW-based matching, which would catch shifted or stretched copies, is left out.
 
@@ -254,18 +283,3 @@ Results (GAN v2 is now `augmentation.gan_checkpoint`, used by the experiments an
 - **Fidelity (Iteration 6 table):** MMD² 0.016–0.023, 30–40× lower than the old GAN and about half the VAE's (0.039–0.051), for every class and against test patients too (N 0.14 vs VAE 0.16, S 0.90 vs 0.96, V 0.90 vs 1.06). Much better coverage than the VAE (recall 0.46/0.75/0.56 vs 0.21/0.51/0.41) and real-like diversity (0.95–1.00 vs 0.79–0.88); the VAE stays more precise on N (0.82 vs 0.56). A small upturn remains in the last ~10 samples of the window (a BiLSTM edge effect).
 - **Augmentation (Iteration 7 table):** macro-F1 0.607 ± 0.015, the **lowest seed-to-seed variance of all methods**, but the same mean as the others; S detection does not improve (F1 0.04). Better beats do not fix the morphology-only classifier's S problem.
 - **Privacy (Iteration 8 table):** no copies, but patient-level presence disclosure is now close to the VAE's (AUC 0.85–0.89), i.e. the fidelity–privacy trade-off.
-
-## Warning
-
-**Generated ECG signals are experimental and not suitable for medical diagnosis.** These outputs are intended for research and educational purposes only. Do not use for clinical decision-making or patient care.
-
-## Getting Started
-
-1. Ensure Python 3.11+ is installed.
-2. Activate the virtual environment: `.\.venv\Scripts\Activate.ps1`
-3. Install CPU PyTorch: `pip install torch==2.15.0 --index-url https://download.pytorch.org/whl/cpu`
-4. Install the remaining dependencies: `pip install -r requirements.txt`
-5. Download the data: `python scripts/download_data.py`
-6. Build the beat dataset: `python scripts/build_dataset.py`
-7. Run the tests: `python -m pytest` (data tests are skipped until steps 5–6 are done)
-8. Run the demo: `python app.py` and open the printed URL (http://127.0.0.1:7860, or the next free port; `--port` to choose one, `--share` for a public link, e.g. on Colab). It needs the processed dataset and at least one generator checkpoint.

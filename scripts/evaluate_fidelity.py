@@ -13,7 +13,7 @@ against two references: training patients (what the models were fitted to) and
 unseen test patients. All beats use the generators' [-1, 1] min-max scaling.
 
     python scripts/evaluate_fidelity.py
-    python scripts/evaluate_fidelity.py --gan outputs/checkpoints/gan/ecg_bce/best.pt
+    python scripts/evaluate_fidelity.py --gan outputs/checkpoints/gan/ecg_wgangp/best.pt
 
 Writes outputs/results/fidelity/fidelity.{json,csv} and figures in outputs/figures/fidelity/.
 """
@@ -55,8 +55,8 @@ def smote_samples(X, y, c, n, seed):
 def main() -> None:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--config", default=None)
-    p.add_argument("--vae", default="outputs/checkpoints/vae/vae/best.pt")
-    p.add_argument("--gan", default="outputs/checkpoints/gan/ecg_bce/best.pt")
+    p.add_argument("--vae", default=None, help="VAE checkpoint (default: config augmentation.vae_checkpoint)")
+    p.add_argument("--gan", default=None, help="GAN checkpoint (default: config augmentation.gan_checkpoint)")
     p.add_argument("--n", type=int, default=1000, help="max beats per class and source")
     p.add_argument("--dtw-pairs", type=int, default=300)
     p.add_argument("--seed", type=int, default=None)
@@ -64,6 +64,8 @@ def main() -> None:
 
     cfg = load_config(args.config)
     ensure_dirs(cfg)
+    args.vae = args.vae or cfg["augmentation"]["vae_checkpoint"]
+    args.gan = args.gan or cfg["augmentation"]["gan_checkpoint"]
     seed = cfg["seed"] if args.seed is None else args.seed
     set_seed(seed)
     rng = np.random.default_rng(seed)

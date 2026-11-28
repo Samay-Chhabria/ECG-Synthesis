@@ -4,7 +4,7 @@ on the unseen test patients.
 Usage:
     python scripts/train_classifier.py --augment none --seeds 42
     python scripts/train_classifier.py --augment vae --seeds 0 1 2
-    python scripts/train_classifier.py --augment gan --generator outputs/checkpoints/gan/ecg_wgangp_150/best.pt
+    python scripts/train_classifier.py --augment gan --generator outputs/checkpoints/gan/ecg_v2/best.pt
 
 Writes outputs/results/classifier/<label>_seed<seed>.json and the classifier
 checkpoint, where <label> is the method (plus the generator run name for gan/vae).

@@ -6,7 +6,7 @@ interrupted and resumed, and new methods/checkpoints can be added later), then
 writes the summary table and a plot.
 
     python scripts/run_experiments.py
-    python scripts/run_experiments.py --methods gan --gan outputs/checkpoints/gan/ecg_wgangp_150/best.pt
+    python scripts/run_experiments.py --methods gan --gan outputs/checkpoints/gan/ecg_v2/best.pt
     python scripts/run_experiments.py --summarize-only
 
 Outputs:

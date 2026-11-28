@@ -21,7 +21,7 @@ the paper's presence-disclosure test (r records from each of members and non-mem
 threshold eps x mean pairwise distance), and a threshold-free membership AUC.
 
     python scripts/evaluate_privacy.py
-    python scripts/evaluate_privacy.py --gan outputs/checkpoints/gan/ecg_wgangp_150/best.pt
+    python scripts/evaluate_privacy.py --gan outputs/checkpoints/gan/ecg_v2/best.pt
 
 Writes outputs/results/privacy/{summary,presence_disclosure}.csv and figures in
 outputs/figures/privacy/.
