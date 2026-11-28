@@ -14,10 +14,20 @@ as N during training (the point of the project is generating minority beats).
 Every ``eval_every`` epochs the per-class squared MMD between generated beats
 and held-out real beats is computed; the checkpoint with the lowest mean MMD
 is kept as "best" alongside the last one.
+
+Optionally (``ema_decay`` > 0) an exponential moving average of the generator
+weights is kept; it is what gets evaluated and saved (as "G"; the raw weights as
+"G_raw"). Averaging damps the oscillation WGAN-GP training shows from epoch to epoch.
+The decay is warmed up as min(decay, (1 + t) / (10 + t)) over generator steps t, so the
+average does not stay anchored to the random initial weights early on.
+With ``rpeak_index`` set, evaluation also logs the share of generated beats whose
+maximum lies within 5 samples of the R-peak (real MIT-BIH train beats: N 0.97, S 0.76,
+V 0.78), a cheap check that beats are aligned like the real ones.
 """
 
 from __future__ import annotations
 
+import copy
 import math
 import time
 from dataclasses import asdict, dataclass, field
@@ -47,6 +57,8 @@ class GANConfig:
     balanced: bool = True
     eval_every: int = 1
     n_eval_per_class: int = 500
+    ema_decay: float = 0.0                # 0 = off
+    rpeak_index: int | None = None        # sample of the R-peak (ECG); enables rpeak_* metrics
     seed: int = 42
 
 
@@ -98,6 +110,24 @@ class GANTrainer:
         self.G, self.D, self.cfg, self.device = G.to(device), D.to(device), cfg, device
         self.opt_g = torch.optim.Adam(G.parameters(), lr=cfg.lr_g, betas=tuple(cfg.betas))
         self.opt_d = torch.optim.Adam(D.parameters(), lr=cfg.lr_d, betas=tuple(cfg.betas))
+        self.G_ema, self.ema_steps = None, 0
+        if cfg.ema_decay:
+            self.G_ema = copy.deepcopy(self.G).eval()
+            self.G_ema.requires_grad_(False)
+
+    @property
+    def G_eval(self) -> nn.Module:
+        """The generator used for evaluation, figures and checkpoints."""
+        return self.G_ema if self.G_ema is not None else self.G
+
+    @torch.no_grad()
+    def update_ema(self) -> None:
+        self.ema_steps += 1
+        d = min(self.cfg.ema_decay, (1 + self.ema_steps) / (10 + self.ema_steps))
+        for pe, p in zip(self.G_ema.parameters(), self.G.parameters()):
+            pe.lerp_(p, 1.0 - d)
+        for be, b in zip(self.G_ema.buffers(), self.G.buffers()):
+            be.copy_(b)
 
     # --- single updates -------------------------------------------------------
     def d_step(self, real: torch.Tensor, labels: torch.Tensor) -> float:
@@ -125,19 +155,24 @@ class GANTrainer:
         self.opt_g.zero_grad()
         loss.backward()
         self.opt_g.step()
+        if self.G_ema is not None:
+            self.update_ema()
         return loss.item()
 
     # --- evaluation -----------------------------------------------------------
     def evaluate(self, X_ref: np.ndarray, y_ref: np.ndarray, rng: np.random.Generator) -> dict:
-        """Per-class squared MMD between generated and reference beats."""
+        """Per-class squared MMD between generated and reference beats (+ R-peak rate)."""
         out = {}
-        n_classes = self.G.n_classes
+        G = self.G_eval
+        n_classes = G.n_classes
         for c in range(n_classes):
             ref = X_ref[y_ref == c]
             n = min(self.cfg.n_eval_per_class, len(ref))
             ref = ref[rng.choice(len(ref), n, replace=False)]
-            gen = self.G.generate(torch.full((n,), c, dtype=torch.long)).numpy()
+            gen = G.generate(torch.full((n,), c, dtype=torch.long)).numpy()
             out[f"mmd_{c}"] = mmd2(gen, ref)
+            if self.cfg.rpeak_index is not None:
+                out[f"rpeak_{c}"] = float((np.abs(gen.argmax(1) - self.cfg.rpeak_index) <= 5).mean())
         out["mmd_mean"] = float(np.mean([out[f"mmd_{c}"] for c in range(n_classes)]))
         return out
 
@@ -173,6 +208,8 @@ class GANTrainer:
             if cfg.eval_every and epoch % cfg.eval_every == 0:
                 rec.update(self.evaluate(X_ref, y_ref, eval_rng))
                 msg += "  MMD " + " ".join(f"{rec[f'mmd_{c}']:.4f}" for c in range(self.G.n_classes))
+                if cfg.rpeak_index is not None:
+                    msg += "  R-peak " + " ".join(f"{rec[f'rpeak_{c}']:.2f}" for c in range(self.G.n_classes))
                 if rec["mmd_mean"] < hist.best_score:
                     hist.best_score, hist.best_epoch = rec["mmd_mean"], epoch
                     if ckpt_dir:
@@ -190,5 +227,8 @@ class GANTrainer:
 
     def save(self, path: Path, epoch: int, extra: dict | None = None) -> None:
         path.parent.mkdir(parents=True, exist_ok=True)
-        torch.save({"G": self.G.state_dict(), "D": self.D.state_dict(), "epoch": epoch,
+        state = {"G": self.G_eval.state_dict(), "D": self.D.state_dict()}
+        if self.G_ema is not None:
+            state["G_raw"] = self.G.state_dict()
+        torch.save({**state, "epoch": epoch,
                     "train_config": asdict(self.cfg), **(extra or {})}, path)

@@ -4,6 +4,7 @@
     python scripts/train_gan.py --data sine --epochs 20    # conditional sine sanity check
     python scripts/train_gan.py --data ecg --epochs 2 --iters 50 --tag smoke   # quick CPU check
     python scripts/train_gan.py --data ecg --loss wgan-gp --d-steps 5 --tag wgangp
+    python scripts/train_gan.py --data ecg --preset v2 --tag ecg_v2   # stabilised WGAN-GP
 
 Outputs (per run tag):
     outputs/checkpoints/gan/<tag>/{best,last}.pt
@@ -28,6 +29,20 @@ from src.models.gan import build_gan  # noqa: E402
 from src.training.gan import GANConfig, GANTrainer  # noqa: E402
 from src.utils.config import ensure_dirs, get_device, load_config, set_seed  # noqa: E402
 from src.utils.plotting import sample_figure  # noqa: E402
+
+# --preset v2: fixes for the paper-style WGAN-GP run, which placed R-peaks at random
+# positions (no clock in the generator) and oscillated from epoch to epoch.
+PRESETS = {
+    "v2": {
+        "model": {"pos_dim": 8,                 # time-position inputs to the generator
+                  "latent_dim": 16,             # per-beat latent
+                  "disc_layers": "wide_4cnn",   # wider critic
+                  "minibatch_kernels": 0},      # batch-dependent critic breaks the per-sample GP
+        "train": {"loss": "wgan-gp", "d_steps": 5, "lr_g": 1e-4, "lr_d": 1e-4,
+                  "betas": [0.0, 0.9],          # Gulrajani et al. (2017) settings
+                  "ema_decay": 0.999},
+    },
+}
 
 CLASS_NAMES = {"ecg": ("N", "S", "V"), "sine": tuple(f"{lo}-{hi} rad" for lo, hi in SINE_BANDS)}
 
@@ -56,7 +71,9 @@ def main() -> None:
     p.add_argument("--iters", type=int, help="iterations per epoch")
     p.add_argument("--loss", choices=["bce", "wgan-gp"])
     p.add_argument("--d-steps", type=int)
+    p.add_argument("--preset", choices=sorted(PRESETS), help="named set of model/train overrides")
     p.add_argument("--minibatch", type=int, help="minibatch-discrimination kernels (0 = off)")
+    p.add_argument("--ema", type=float, help="EMA decay for generator weights (0 = off)")
     p.add_argument("--seed", type=int)
     p.add_argument("--fig-every", type=int, default=5, help="save a sample figure every N epochs")
     args = p.parse_args()
@@ -70,14 +87,23 @@ def main() -> None:
 
     model_cfg = dict(cfg["gan"]["model"])
     train_cfg = dict(cfg["gan"]["train"], seed=seed)
+    if args.preset:
+        model_cfg.update(PRESETS[args.preset]["model"])
+        train_cfg.update(PRESETS[args.preset]["train"])
     if args.data == "sine":  # paper's best sine model: BiLSTM generator + 1CNN discriminator
         model_cfg["disc_layers"] = "paper_1cnn"
         train_cfg["batch_size"] = 50                     # paper: batches of 50 records
     overrides = {"epochs": args.epochs, "iters_per_epoch": args.iters, "loss": args.loss,
-                 "d_steps": args.d_steps}
+                 "d_steps": args.d_steps, "ema_decay": args.ema}
     train_cfg.update({k: v for k, v in overrides.items() if v is not None})
     if args.minibatch is not None:
         model_cfg["minibatch_kernels"] = args.minibatch
+
+    if args.data == "ecg":
+        train_cfg["rpeak_index"] = cfg["data"]["window_before"]
+    if train_cfg["loss"] == "wgan-gp" and model_cfg["minibatch_kernels"] > 0:
+        print("warning: minibatch discrimination makes the critic batch-dependent, which the "
+              "per-sample gradient penalty of WGAN-GP assumes it is not (use --minibatch 0)")
 
     X, y, X_ref, y_ref = load_data(cfg, args.data)
     seq_len = X.shape[1]
@@ -93,7 +119,7 @@ def main() -> None:
 
     def on_eval(epoch, trainer):
         if epoch % args.fig_every == 0 or epoch == gcfg.epochs:
-            sample_figure(trainer.G, X_ref, y_ref, names, fig_dir / f"epoch_{epoch:03d}.png", seed=seed)
+            sample_figure(trainer.G_eval, X_ref, y_ref, names, fig_dir / f"epoch_{epoch:03d}.png", seed=seed)
 
     extra = {"seq_len": seq_len, "n_classes": 3, "model_config": model_cfg, "data": args.data,
              "normalization": cfg["gan"]["normalization"] if args.data == "ecg" else None}
@@ -109,7 +135,7 @@ def main() -> None:
     if args.data == "sine":  # conditioning check: dominant frequency of generated waves per class
         freq_acc = {}
         for c, (lo, hi) in enumerate(SINE_BANDS):
-            f = dominant_frequency(trainer.G.generate(torch.full((1000,), c, dtype=torch.long)).numpy())
+            f = dominant_frequency(trainer.G_eval.generate(torch.full((1000,), c, dtype=torch.long)).numpy())
             freq_acc[names[c]] = float(((f >= lo - 0.25) & (f <= hi + 0.25)).mean())
         result["frequency_in_band"] = freq_acc
         print("fraction of generated waves whose dominant frequency is in the class band:", freq_acc)

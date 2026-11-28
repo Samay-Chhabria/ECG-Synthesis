@@ -68,7 +68,7 @@ class DemoBackend:
         from src.training.experiments import generator_checkpoint, load_augmentation_generator
 
         gens = {}
-        for method, name in (("gan", "GAN (BiLSTM-CNN, WGAN-GP)"), ("vae", "VAE (conditional conv)")):
+        for method, name in (("gan", "GAN (BiLSTM-CNN, WGAN-GP v2)"), ("vae", "VAE (conditional conv)")):
             ckpt = generator_checkpoint(cfg, method)
             if ckpt.exists():
                 gens[name] = load_augmentation_generator(method, ckpt)

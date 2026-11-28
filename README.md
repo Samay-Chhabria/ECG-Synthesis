@@ -107,7 +107,7 @@ First results on the unseen test patients (single seed 42; multi-seed results co
 
 S beats are almost never recognised on new patients from morphology alone. This is the gap the generative augmentation targets. V F1 varies a lot between runs (0.65–0.94), so single-seed differences between methods are not yet meaningful.
 
-**Iteration 4 — Conditional GAN (implemented; full ECG training pending)**
+**Iteration 4 — Conditional GAN (done; see Iterations 6 and 10 for the ECG runs)**
 
 - `src/models/gan.py`: generator = 2 BiLSTM layers (50 units, forward/backward summed) + per-time-step linear layer + tanh, with noise z ∈ R^T (Delaney et al. 2019); discriminator = the paper's 4CNN Conv-ReLU-MaxPool stack (Table 2) + minibatch discrimination + linear output. **Deviation:** both are class-conditional (label embedding per time step in G, one-hot label channels in D).
 - `src/training/gan.py`: non-saturating BCE loss (paper) or WGAN-GP (fallback), Adam lr 2e-4, 2 D updates per G update, class-balanced batches, per-class MMD every epoch with best/last checkpoints.
@@ -137,7 +137,7 @@ This reproduces the paper's finding that minibatch discrimination prevents mode 
 
 Result of the 50-epoch run (CPU, 13 min): best epoch 46, mean MMD² 0.036 (N 0.039, S 0.042, V 0.028). Generated beats have the R-peak at the right position and class-typical shapes (narrow QRS for N/S, some S samples with a premature next beat, wide QRS for V) with varied baselines and amplitudes (no mode collapse). They show slight high-frequency jitter and smoother T waves than real beats. Validation −ELBO (unseen patients) stays at 13.6–15.1 while the training reconstruction error keeps falling, so later epochs fit the training patients more closely.
 
-**Iteration 6 — Fidelity and diversity evaluation (done for VAE/SMOTE; GAN pending a successful run)**
+**Iteration 6 — Fidelity and diversity evaluation (done)**
 
 - `src/evaluation/fidelity.py`: MMD² (paper Eq. 11); exact DTW (paper Section 3.7; vectorised, checked against `fastdtw` and a naive implementation); mean log Welch PSD distance; diversity ratio (mean pairwise distance generated / real); k-NN precision (realism) and recall (coverage) from Kynkäänniemi et al. (2019).
 - `scripts/evaluate_fidelity.py`: per class, each source vs real **training** beats and vs real **test-patient** beats, with a real-vs-real floor. Outputs `outputs/results/fidelity/fidelity.csv` and figures (`class_means.png`, `power_spectra.png`, `examples.png`).
@@ -154,9 +154,12 @@ Results vs training beats (N: 1,000, S: 395, V: 1,000 per source; MMD² ↓, pre
 | V | real (floor) | −0.001 | 55.4 | 0.005 | 0.99 | 0.92 | 0.96 |
 | V | VAE | 0.043 | 59.3 | 0.130 | 0.81 | 0.78 | 0.41 |
 | V | SMOTE | 0.001 | 58.2 | 0.028 | 0.98 | 0.98 | 0.92 |
-| N | GAN (WGAN-GP) | 0.768 | 59.6 | 0.500 | 1.40 | 0.01 | 0.10 |
-| S | GAN (WGAN-GP) | 0.575 | 46.1 | 0.094 | 0.92 | 0.30 | 0.01 |
-| V | GAN (WGAN-GP) | 0.514 | 54.9 | 0.294 | 0.96 | 0.04 | 0.00 |
+| N | GAN (WGAN-GP, 60 ep.) | 0.768 | 59.6 | 0.500 | 1.40 | 0.01 | 0.10 |
+| S | GAN (WGAN-GP, 60 ep.) | 0.575 | 46.1 | 0.094 | 0.92 | 0.30 | 0.01 |
+| V | GAN (WGAN-GP, 60 ep.) | 0.514 | 54.9 | 0.294 | 0.96 | 0.04 | 0.00 |
+| N | **GAN v2** (Iteration 10) | 0.023 | 61.4 | 0.026 | 1.00 | 0.56 | 0.46 |
+| S | **GAN v2** | 0.017 | 44.8 | 0.021 | 0.96 | 0.89 | 0.75 |
+| V | **GAN v2** | 0.016 | 52.6 | 0.041 | 0.95 | 0.61 | 0.56 |
 
 Findings:
 - The VAE produces realistic beats (high precision) but covers only part of the real variety (recall 0.21–0.51, diversity 0.79–0.88).
@@ -173,7 +176,7 @@ Findings:
 - The class-mean plot shows GAN artefacts at both window edges (jumps at −250 ms and +450 ms), a BiLSTM boundary effect; the VAE mean lies almost on the real mean.
 - Compared with the BCE run (discriminator won, generator saturated), WGAN-GP fixes the stability problem, but at 60 epochs its beats are clearly less faithful than the VAE's.
 
-**Iteration 7 — Augmentation comparison over 5 seeds (done; GAN = 60-epoch WGAN-GP)**
+**Iteration 7 — Augmentation comparison over 5 seeds (done; GAN v2 added in Iteration 10)**
 
 - `src/data/augment.py`: `generative_oversample` samples only the missing S/V beats from a trained GAN/VAE and z-scores them like the real beats (z-score of a min-max beat equals the z-score of the original). Every method fills S and V to 0.25 × N = 9,576 beats each.
 - `src/training/experiments.py` + `scripts/run_experiments.py`: one classifier per (method, seed), seeds 0–4, the same 15-epoch budget and initialisation per seed. Results are labelled by generator run (`gan-ecg_wgangp`), so a better GAN checkpoint can be added without overwriting. Outputs `outputs/results/experiments/{runs,summary}.csv` and `outputs/figures/experiments/augmentation_comparison.png`.
@@ -187,6 +190,7 @@ Test set (22 unseen patients), mean ± std over 5 seeds; Δ is the mean paired d
 | SMOTE | 0.575 ± 0.053 | 0.041 ± 0.017 | 0.776 ± 0.146 | 0.073 | 0.030 | 0.944 | 0.687 | −0.026 |
 | VAE | **0.613 ± 0.024** | 0.046 ± 0.011 | **0.858 ± 0.057** | 0.059 | 0.046 | 0.936 | 0.797 | +0.012 |
 | GAN (WGAN-GP, 60 ep.) | 0.610 ± 0.037 | 0.049 ± 0.023 | 0.828 ± 0.092 | 0.044 | 0.064 | 0.909 | 0.779 | +0.008 |
+| GAN v2 (Iteration 10) | 0.607 ± **0.015** | 0.042 ± 0.011 | 0.849 ± 0.056 | 0.063 | 0.039 | 0.944 | 0.776 | +0.005 |
 
 Findings:
 - No method clearly beats training on real beats only: every Δ is smaller than the seed-to-seed spread (std 0.02–0.06), and each method beats the baseline on 3 of 5 seeds.
@@ -194,7 +198,7 @@ Findings:
 - S stays essentially undetected (F1 ≈ 0.05) whichever method is used. The morphology-only classifier cannot separate S from N across patients (S beats differ from N mainly in timing, which a 256-sample window centred on one beat barely captures), and none of the methods add that information.
 - The single-seed (42) baseline numbers from Iteration 3 (oversample 0.636 vs none 0.608) were within this seed noise; the multi-seed result is the one to report.
 
-**Iteration 8 — Privacy: memorisation and presence disclosure (done; GAN = 60-epoch WGAN-GP)**
+**Iteration 8 — Privacy: memorisation and presence disclosure (done; GAN rows: 60-epoch WGAN-GP → GAN v2)**
 
 - `src/evaluation/privacy.py`: nearest-neighbour distances (distance to closest record, DCR), a memorisation report, the paper's presence-disclosure test (Sec. 3.8: sample r records from the training set and r from unseen patients, claim "member" if a synthetic beat lies within ε × mean pairwise distance, sweep r and ε) and a threshold-free membership AUC.
 - `scripts/evaluate_privacy.py`: per class, half of the training beats are the attacked members and the memorisation reference; non-members are test-patient beats. Released sets: VAE, GAN (size = class training count, N capped at 10,000), SMOTE (S/V), plus two references: **real-same** (the other half of the training beats, i.e. publishing real data of the same patients) and **real-other** (validation-patient beats, which never saw the members). Euclidean distance on [−1, 1] beats, as in the paper. Outputs `outputs/results/privacy/{summary,presence_disclosure}.csv`, `presence_disclosure.png`, `dcr_histograms.png`.
@@ -202,14 +206,14 @@ Findings:
 | Class | Released | Membership AUC | Median DCR | Copy rate |
 |---|---|---|---|---|
 | N | VAE | 0.905 | 0.84 | 0.000 |
-| N | GAN | 0.464 | 5.23 | 0.000 |
+| N | GAN (60 ep. → v2) | 0.464 → 0.892 | 5.23 → 1.04 | 0.000 → 0.000 |
 | N | real-same / real-other | 0.971 / 0.499 | 0.49 / 2.59 | 0.054 / 0.000 |
 | S | VAE | 0.869 | 1.24 | 0.004 |
-| S | GAN | 0.733 | 3.85 | 0.000 |
+| S | GAN (60 ep. → v2) | 0.733 → 0.851 | 3.85 → 1.40 | 0.000 → 0.000 |
 | S | SMOTE | 0.958 | 0.57 | **0.506** |
 | S | real-same / real-other | 0.868 / 0.228 | 1.10 / 7.50 | 0.086 / 0.000 |
 | V | VAE | 0.913 | 1.02 | 0.003 |
-| V | GAN | 0.799 | 3.58 | 0.000 |
+| V | GAN (60 ep. → v2) | 0.799 → 0.886 | 3.58 → 1.02 | 0.000 → 0.000 |
 | V | SMOTE | 0.977 | 0.35 | **0.502** |
 | V | real-same / real-other | 0.945 / 0.339 | 0.65 / 3.04 | 0.063 / 0.000 |
 
@@ -218,7 +222,7 @@ Median distance between a training beat and its nearest *other* training beat (s
 Findings:
 - **No record-level memorisation by the generators.** VAE and GAN copy rates are ≈ 0; the VAE's median DCR is at or above the within-training distance (N 0.84 vs 0.48, S 1.24 vs 1.19, V 1.02 vs 0.66) and the GAN's is far above it. **SMOTE does memorise**: half of its beats are as close to a training beat as a same-recording near-duplicate, as expected from interpolating between neighbours.
 - **The VAE still discloses which patients were in the training set.** Its membership AUC (0.87–0.91) is almost as high as publishing other real beats of the same patients (0.87–0.97). Because the members and non-members are different *patients* (the inter-patient split), the attack detects patient-level presence: the VAE reproduces each training patient's typical morphology without copying individual beats.
-- **The GAN leaks least** (AUC 0.46–0.80; at the paper's thresholds ε ≤ 0.3 it makes almost no claims for N and S) but it is also the least faithful generator (Iteration 6). This is the fidelity–privacy trade-off described by Hayes et al. (2018). As in the paper, precision approaches 0.5 once ε is large enough to claim most records.
+- **Fidelity–privacy trade-off (Hayes et al. 2018).** The 60-epoch GAN leaked least (AUC 0.46–0.80; at the paper's thresholds ε ≤ 0.3 it made almost no claims for N and S) only because it was the least faithful generator. Once the GAN was fixed (GAN v2, Iteration 10), its AUC rose to 0.85–0.89, just below the VAE's, while it still copies no beats (copy rate 0, median DCR at or above the within-training distance). As in the paper, precision approaches 0.5 once ε is large enough to claim most records.
 - The real-other reference gives AUC < 0.5 for S and V: validation-patient beats happen to resemble the test patients more than the training patients, so the patient shift itself moves the baseline away from 0.5.
 - Limitation (as in the paper): Euclidean distance only; DTW-based matching, which would catch shifted or stretched copies, is left out.
 
@@ -228,8 +232,28 @@ Findings:
   - the class a classifier trained on real beats only assigns to each beat (the share recognised as the requested class);
   - the distance from each beat to its closest real training beat, compared with how close real beats of that class are to each other (a quick memorisation check, as in Iteration 8).
 - Beats download as a CSV whose header marks them as synthetic and not for diagnosis; the warning is also shown on the page and in every figure title. A second tab shows the saved result figures (augmentation comparison, fidelity, privacy).
-- `src/demo/core.py` holds the logic without Gradio so it is unit-tested (`tests/test_demo.py`). Example outputs (seed 0, 16 beats): GAN V beats are 44% recognised as V; VAE S beats are 81% recognised as S; neither shows near-copies of training beats.
+- `src/demo/core.py` holds the logic without Gradio so it is unit-tested (`tests/test_demo.py`). Example outputs (seed 0, 16 beats): VAE S beats are 81% recognised as S; the 60-epoch GAN's V beats only 44% as V. With GAN v2 (Iteration 10, now the default) 500 beats per class are recognised as N 99%, S 65%, V 100% (VAE: 99%, 68%, 98%), with no near-copies.
 - Environment note: Windows Smart App Control began blocking the pandas 3.1.1 binary (`pandas/_libs/lib`) even after a reinstall, while 3.1.0 loads, so `requirements.txt` now pins `pandas==3.1.0`. On first load after an install, Smart App Control can block a newly installed extension once; re-running fixes that.
+
+**Iteration 10 — Stabilised GAN, "v2" (done)**
+
+Diagnosis of the paper-style WGAN-GP generator (the 60-epoch run, and a 150-epoch Colab run that was worse: best mean MMD² 0.72 at epoch 73, oscillating between 0.7 and 3.0):
+- **The generator had no clock.** Every real beat has its R-peak at sample 90 (the maximum is within ±5 samples for 97% of N, 76% of S, 78% of V training beats), but a BiLSTM fed only i.i.d. noise and the label cannot tell where sample 90 is. Only 15% of the 60-epoch GAN's N beats peaked there (150-epoch run: 0%), so its class means were flat.
+- **Minibatch discrimination conflicts with WGAN-GP:** it makes the critic's score of one beat depend on the rest of the batch, while the gradient penalty constrains each beat's score on its own. Its features had grown to ~110 against ~1 for the convolutional ones.
+
+Fixes (`scripts/train_gan.py --preset v2`; all optional, the defaults remain the paper architecture):
+- generator: 8 sinusoidal time-position inputs and a 16-dim per-beat latent at every step (`pos_dim`, `latent_dim`);
+- critic: same layout as the paper's 4CNN with more channels (16/32/64/64, `wide_4cnn`), no minibatch discrimination;
+- Adam lr 1e-4, betas (0, 0.9), 5 critic steps (Gulrajani et al. 2017);
+- an exponential moving average (decay 0.999, warmed up) of the generator weights is evaluated and saved;
+- training logs the share of generated beats whose peak is at the R-peak position.
+
+A 400-iteration CPU check already showed the effect (R-peak in place N/S/V: old 0/4/4%, v2 46/65/53%). Full run on a Colab T4 (`TAG = "ecg_v2"`, 100 epochs, 50 min): smooth, monotone training; mean MMD² 1.24 → 0.14 by epoch 6 → **0.016** at the best epoch (94), against 0.63 for the 60-epoch GAN; R-peak in place 98/96/82%.
+
+Results (GAN v2 is now `augmentation.gan_checkpoint`, used by the experiments and the demo):
+- **Fidelity (Iteration 6 table):** MMD² 0.016–0.023, 30–40× lower than the old GAN and about half the VAE's (0.039–0.051), for every class and against test patients too (N 0.14 vs VAE 0.16, S 0.90 vs 0.96, V 0.90 vs 1.06). Much better coverage than the VAE (recall 0.46/0.75/0.56 vs 0.21/0.51/0.41) and real-like diversity (0.95–1.00 vs 0.79–0.88); the VAE stays more precise on N (0.82 vs 0.56). A small upturn remains in the last ~10 samples of the window (a BiLSTM edge effect).
+- **Augmentation (Iteration 7 table):** macro-F1 0.607 ± 0.015, the **lowest seed-to-seed variance of all methods**, but the same mean as the others; S detection does not improve (F1 0.04). Better beats do not fix the morphology-only classifier's S problem.
+- **Privacy (Iteration 8 table):** no copies, but patient-level presence disclosure is now close to the VAE's (AUC 0.85–0.89), i.e. the fidelity–privacy trade-off.
 
 ## Warning
 

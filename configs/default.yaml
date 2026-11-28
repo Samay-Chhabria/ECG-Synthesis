@@ -38,7 +38,7 @@ augmentation:
   # class (S, V) to target_ratio * (number of N beats in train).
   target_ratio: 0.25
   # Generator checkpoints used for gan / vae augmentation (relative to project root).
-  gan_checkpoint: outputs/checkpoints/gan/ecg_wgangp/best.pt
+  gan_checkpoint: outputs/checkpoints/gan/ecg_v2/best.pt
   vae_checkpoint: outputs/checkpoints/vae/vae/best.pt
 
 demo:
@@ -68,6 +68,8 @@ gan:
     # wave per class (as the paper reports); 10 kernels fixed it (MMD 3.0 -> 0.06).
     minibatch_kernels: 5
     minibatch_kernel_dim: 3
+    latent_dim: 0            # per-beat latent repeated at every step (0 = paper)
+    pos_dim: 0               # sinusoidal time-position inputs to G (0 = paper)
   train:
     epochs: 60               # paper: 60 epochs for ECG
     batch_size: 128          # paper: 119
@@ -82,6 +84,7 @@ gan:
     balanced: true           # class-balanced batches
     eval_every: 1
     n_eval_per_class: 500
+    ema_decay: 0.0           # EMA of generator weights, evaluated and saved (0 = off)
 
 vae:
   # Same data scaling, balanced batches and MMD reference as the GAN, for a fair comparison.

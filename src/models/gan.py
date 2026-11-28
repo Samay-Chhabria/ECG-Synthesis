@@ -11,6 +11,16 @@ Deviation from the paper (see proposal): both networks are *class-conditional*
 (cGAN, Mirza & Osindero 2014). The generator receives a learned label embedding
 concatenated to the noise at every time step; the discriminator receives the
 label as one-hot channels concatenated to the signal.
+
+Optional stabilising additions (all off by default = paper architecture; switched on
+by ``scripts/train_gan.py --preset v2``):
+  pos_dim     sinusoidal time-position features fed to the generator at every step.
+              Beats are R-peak aligned (peak at a fixed sample), but an LSTM fed only
+              i.i.d. noise has no clock, so the paper-style generator places peaks at
+              random positions.
+  latent_dim  a per-beat latent vector repeated at every step (beat-level variation
+              such as amplitude/width, instead of integrating per-step noise).
+  wide_4cnn   the paper's 4CNN layout with more channels, for a WGAN critic.
 """
 
 from __future__ import annotations
@@ -23,16 +33,30 @@ PAPER_4CNN = ((3, 3, 1, 3, 1), (5, 3, 1, 3, 2), (8, 3, 2, 3, 2), (12, 5, 2, 5, 2
 # Paper Table 1 (2CNN discriminator used for sine waves); 1CNN = its first block
 PAPER_2CNN = ((10, 3, 1, 3, 2), (5, 3, 1, 3, 2))
 PAPER_1CNN = PAPER_2CNN[:1]
-DISC_LAYERS = {"paper_4cnn": PAPER_4CNN, "paper_2cnn": PAPER_2CNN, "paper_1cnn": PAPER_1CNN}
+# Same kernel/stride layout as PAPER_4CNN, wider (a WGAN critic needs some capacity)
+WIDE_4CNN = ((16, 3, 1, 3, 1), (32, 3, 1, 3, 2), (64, 3, 2, 3, 2), (64, 5, 2, 5, 2))
+DISC_LAYERS = {"paper_4cnn": PAPER_4CNN, "paper_2cnn": PAPER_2CNN, "paper_1cnn": PAPER_1CNN,
+               "wide_4cnn": WIDE_4CNN}
 
 
 def build_gan(seq_len: int, model_cfg: dict, n_classes: int = 3):
     """Create (generator, discriminator) from the ``gan.model`` config section."""
     G = BiLSTMGenerator(seq_len, n_classes, model_cfg["noise_dim"], model_cfg["embed_dim"],
-                        model_cfg["hidden"], model_cfg["num_layers"])
+                        model_cfg["hidden"], model_cfg["num_layers"],
+                        latent_dim=model_cfg.get("latent_dim", 0), pos_dim=model_cfg.get("pos_dim", 0))
     D = CNNDiscriminator(seq_len, n_classes, DISC_LAYERS[model_cfg["disc_layers"]],
                          model_cfg["minibatch_kernels"], model_cfg["minibatch_kernel_dim"])
     return G, D
+
+
+def positional_features(seq_len: int, dim: int) -> torch.Tensor:
+    """(seq_len, dim) sin/cos features with periods 2T, T, T/2, ... (dim must be even)."""
+    if dim % 2:
+        raise ValueError("pos_dim must be even")
+    t = torch.arange(seq_len, dtype=torch.float32) / seq_len
+    freqs = torch.pi * 2.0 ** torch.arange(dim // 2, dtype=torch.float32)
+    ang = t[:, None] * freqs[None]
+    return torch.cat([torch.sin(ang), torch.cos(ang)], dim=1)
 
 
 def load_generator(path, map_location="cpu") -> "BiLSTMGenerator":
@@ -46,13 +70,16 @@ def load_generator(path, map_location="cpu") -> "BiLSTMGenerator":
 class BiLSTMGenerator(nn.Module):
     def __init__(self, seq_len: int, n_classes: int = 3, noise_dim: int = 1,
                  embed_dim: int = 8, hidden: int = 50, num_layers: int = 2,
-                 output_activation: str = "tanh"):
+                 output_activation: str = "tanh", latent_dim: int = 0, pos_dim: int = 0):
         super().__init__()
         self.seq_len, self.noise_dim, self.hidden = seq_len, noise_dim, hidden
-        self.n_classes = n_classes
+        self.n_classes, self.latent_dim, self.pos_dim = n_classes, latent_dim, pos_dim
         self.embed = nn.Embedding(n_classes, embed_dim)
+        if pos_dim:
+            self.register_buffer("pos", positional_features(seq_len, pos_dim), persistent=False)
+        in_dim = noise_dim + embed_dim + latent_dim + pos_dim
         self.lstms = nn.ModuleList(
-            nn.LSTM(noise_dim + embed_dim if i == 0 else hidden, hidden,
+            nn.LSTM(in_dim if i == 0 else hidden, hidden,
                     batch_first=True, bidirectional=True)
             for i in range(num_layers)
         )
@@ -62,10 +89,20 @@ class BiLSTMGenerator(nn.Module):
     def sample_noise(self, n: int, device=None) -> torch.Tensor:
         return torch.randn(n, self.seq_len, self.noise_dim, device=device)
 
-    def forward(self, z: torch.Tensor, labels: torch.Tensor) -> torch.Tensor:
-        """z: (B, T, noise_dim), labels: (B,) -> beats (B, T)."""
-        cond = self.embed(labels).unsqueeze(1).expand(-1, z.size(1), -1)
-        h = torch.cat([z, cond], dim=-1)
+    def forward(self, z: torch.Tensor, labels: torch.Tensor,
+                latent: torch.Tensor | None = None) -> torch.Tensor:
+        """z: (B, T, noise_dim), labels: (B,) -> beats (B, T).
+
+        latent: (B, latent_dim) per-beat code; drawn from N(0, 1) when not given."""
+        B, T = z.shape[:2]
+        parts = [z, self.embed(labels).unsqueeze(1).expand(-1, T, -1)]
+        if self.latent_dim:
+            if latent is None:
+                latent = torch.randn(B, self.latent_dim, device=z.device)
+            parts.append(latent.unsqueeze(1).expand(-1, T, -1))
+        if self.pos_dim:
+            parts.append(self.pos[:T].unsqueeze(0).expand(B, -1, -1))
+        h = torch.cat(parts, dim=-1)
         for lstm in self.lstms:
             out, _ = lstm(h)
             h = out[..., :self.hidden] + out[..., self.hidden:]  # sum directions
